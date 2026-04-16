@@ -1,0 +1,76 @@
+version: '3.8'
+
+services:
+  #kafka cluster
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.0
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    
+  kafka:
+    image: confluentinc/cp-kafka:7.0.0
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    ports:
+      - "9092:9092"
+    depends_on:
+      - zookeeper
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+    ports:
+      - "8080:8080"
+    depends_on:
+      - kafka
+
+  # Mlflow 
+  mlflow:
+    image: python:3.9-slim
+    ports:
+      - "5001:5000"
+    volumes:
+      - ./mlruns:/mlruns
+      - ./requirements.txt:/requirements.txt
+    command: >
+      bash -c "pip install mlflow==2.8.1 && 
+               mlflow server --host 0.0.0.0 --port 5000 
+               --backend-store-uri sqlite:///mlruns/mlflow.db 
+               --default-artifact-root /mlruns"
+
+  # chromaDB vector database
+  chromadb:
+    image: chromadb/chroma:latest
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./chroma_data:/chroma/chroma
+
+  # FastAPI server
+  # api:
+  #   build: ./src/api
+  #   ports:
+  #     - "8001:8000"
+  #   depends_on:
+  #     - chromadb
+  #     - kafka
+  #   volumes:
+  #     - ./data:/app/data
+  #     - ./models:/app/models
+  #   environment:
+  #     - CHROMA_HOST=chromadb
+  #     - KAFKA_BOOTSTRAP=kafka:9092
+
+volumes:
+  kafka-data:
+  chroma_data:
+  mlruns:
